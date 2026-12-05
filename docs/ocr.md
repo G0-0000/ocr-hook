@@ -109,6 +109,8 @@ CLI 默认：`--concurrency 8`、`--max-git-procs 16`、`--timeout 15` min（按
 - **文件选择**（阶段 2）：`lib/prepare.py` 调 `ocr delegate preview`，原样使用 `reviewable_files` 与 `excluded_files`。
 - **规则解析**（阶段 3）：调 `ocr delegate rule`，把规则组文本原样贴进注入块。
 
+> 规则文本引用了两个 OCR 工具名 `file_read`、`code_search`（共 9 个语言组），reviewer 提示词已做宿主中性换算。其余提到的 gofmt / eslint / RuboCop / clippy / PHPStan 等均为「勿把工具已管项报为 finding」的否定条款，无需运行；`script/scripts` 指被审代码本身；URL 与 README 是参考出处，不要求访问。
+
 范围参数（`--from/--to/--commit/--exclude`）由 adapter 从 task 文本解析后转发，两条命令共用同一 scope。
 
 ### 自研替代的四个阶段
