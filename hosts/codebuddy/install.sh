@@ -86,12 +86,28 @@ except OSError as exc:
     print("    %s.md: skip: %s" % (name, exc))
     raise SystemExit(0)
 
-content = frontmatter.rstrip("\n") + "\n\n" + body.rstrip("\n") + "\n" + marker + "\n"
-
 old = None
 if os.path.exists(target):
     with open(target, encoding="utf-8") as fh:
         old = fh.read()
+
+# A model pinned in the installed file wins over the project default. Model
+# choice changes often and differs per user (the workspace UI edits it), so a
+# regenerate must not wipe it. Insert it before the closing frontmatter fence.
+if old is not None:
+    installed_model = next(
+        (line for line in old.splitlines() if line.startswith("model:")), None
+    )
+    if installed_model:
+        lines = [
+            line for line in frontmatter.rstrip("\n").splitlines()
+            if not line.startswith("model:")
+        ]
+        if lines and lines[-1] == "---":
+            lines.insert(len(lines) - 1, installed_model)
+            frontmatter = "\n".join(lines) + "\n"
+
+content = frontmatter.rstrip("\n") + "\n\n" + body.rstrip("\n") + "\n" + marker + "\n"
 
 if old == content:
     print("    %s.md: already up to date" % name)
