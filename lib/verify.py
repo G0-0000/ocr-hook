@@ -6,6 +6,11 @@ few lines. This module finds where the quoted code really sits, so the host can
 rewrite the reported range with a deterministic answer instead of trusting the
 model's count.
 
+The text searched is chosen by `--side` plus the review's refs: the new side is
+the work tree, or `--to`/`--commit` when the review targets a ref rather than
+the work tree — a lone `--from` means the range `from..HEAD`, so its new side is
+`HEAD`; the old side is `--from`, or the `--commit` parent, or `HEAD`.
+
 Matching is line-wise and whitespace-tolerant: both sides are stripped before
 comparison, and blank lines at the snippet's edges are ignored, so indentation
 and reflowed spacing do not break a genuine match.
@@ -21,7 +26,7 @@ SIDES = ("new", "old")
 
 USAGE = (
     "usage: %s --repo <git root> --file <relative path> --snippet <text> "
-    "[--side new|old] [--hint <line>]"
+    "[--side new|old] [--hint <line>] [--commit <sha> | --from <ref> [--to <ref>]]"
 )
 
 
@@ -64,10 +69,17 @@ def _git_show(repo, ref, label, path):
     return result.stdout
 
 
-def _read_target(repo, path, target, side):
-    """Return the text to search: working tree (new) or HEAD (old)."""
+def _read_target(repo, path, target, side, new_ref, old_ref):
+    """Return the text to search: `old_ref` (default HEAD) or the new side.
+
+    The new side is the work tree unless the review targeted a ref, in which
+    case that ref is read — a commit's own lines are not the work tree's.
+    """
     if side == "old":
-        return _git_show(repo, "HEAD", "HEAD", path)
+        ref = old_ref or "HEAD"
+        return _git_show(repo, ref, ref, path)
+    if new_ref:
+        return _git_show(repo, new_ref, new_ref, path)
     try:
         with open(target, "r", encoding="utf-8", errors="replace") as handle:
             return handle.read()
@@ -99,20 +111,23 @@ def _matches(haystack, needle):
     return starts
 
 
-def locate(repo, file, snippet, side="new", hint=None):
+def locate(repo, file, snippet, side="new", hint=None, new_ref=None, old_ref=None):
     """Find *snippet* in *file*, returning a 1-based inclusive ``(start, end)``.
 
-    ``side="new"`` searches the work-tree file (index copy when deleted);
-    ``side="old"`` searches ``HEAD:<file>``. When the snippet matches more than
-    once, the occurrence whose first line is nearest *hint* wins, else the
-    first. Returns ``None`` when the snippet does not occur; raises
-    :class:`VerifyError` when the input cannot be used at all.
+    ``side="new"`` searches the work-tree file (index copy when deleted), or
+    *new_ref* when the review targeted a ref; ``side="old"`` searches *old_ref*,
+    defaulting to ``HEAD``. When the snippet matches more than once, the
+    occurrence whose first line is nearest *hint* wins, else the first. Returns
+    ``None`` when the snippet does not occur; raises :class:`VerifyError` when
+    the input cannot be used at all.
     """
     if side not in SIDES:
         raise VerifyError("unknown --side: %s" % side)
     repo = _resolve_repo(repo)
     relative = _repo_path(file)
-    text = _read_target(repo, relative, os.path.join(repo, relative), side)
+    text = _read_target(
+        repo, relative, os.path.join(repo, relative), side, new_ref, old_ref
+    )
     needle = _snippet_lines(snippet)
     haystack = [line.strip() for line in text.splitlines()]
 
@@ -127,14 +142,20 @@ def locate(repo, file, snippet, side="new", hint=None):
 
 
 def _parse_argv(argv):
-    options = {"repo": None, "file": None, "snippet": None, "side": "new", "hint": None}
+    options = {
+        "repo": None, "file": None, "snippet": None, "side": "new", "hint": None,
+        "commit": None, "from": None, "to": None,
+    }
     index = 0
     while index < len(argv):
         arg = argv[index]
         if arg in ("-h", "--help"):
             print(USAGE % os.path.basename(sys.argv[0]))
             raise SystemExit(0)
-        if arg not in ("--repo", "--file", "--snippet", "--side", "--hint"):
+        if arg not in (
+            "--repo", "--file", "--snippet", "--side", "--hint",
+            "--commit", "--from", "--to",
+        ):
             raise VerifyError("unknown argument: %s" % arg)
         if index + 1 >= len(argv):
             raise VerifyError("missing value for %s" % arg)
@@ -145,15 +166,26 @@ def _parse_argv(argv):
             options["hint"] = int(options["hint"])
         except ValueError:
             raise VerifyError("--hint must be a line number: %s" % options["hint"])
+    if options["commit"] and (options["from"] or options["to"]):
+        raise VerifyError("--commit and --from/--to are mutually exclusive")
     return options
 
 
 def main(argv):
     try:
         options = _parse_argv(argv)
+        if options["commit"]:
+            # A commit review compares it against its parent.
+            new_ref = options["commit"]
+            old_ref = options["commit"] + "^"
+        else:
+            # `--to` defaults to HEAD upstream, so `from..HEAD` is the range and
+            # the new side must be HEAD too, not a possibly-dirty work tree.
+            new_ref = options["to"] or ("HEAD" if options["from"] else None)
+            old_ref = options["from"]
         found = locate(
             options["repo"], options["file"], options["snippet"],
-            options["side"], options["hint"],
+            options["side"], options["hint"], new_ref, old_ref,
         )
     except VerifyError as exc:
         print("ocr-verify: %s" % exc, file=sys.stderr)

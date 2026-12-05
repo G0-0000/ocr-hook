@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.1
+
+- `hosts/codebuddy/adapter.py`：新增作用域解析——`from=`/`to=`/`commit=`/`exclude=`（亦可写 `--from=...` 式，值可加引号），词边界挡住 `myfrom=`；单值取最后一次，`exclude` 逐次累积。解析结果转成 `prepare.py` 的旗标，两处 `run_prepare` 调用（含分批回退）皆带之，并记 `scope:` 日志。
+- `lib/prepare.py`：`_short_head` 改为 `_short_ref(repo, ref)`——`git rev-parse --short <ref>`，解析不了回 `(no-head)`。快照 `head` 取 `commit or to_ref or "HEAD"`，即所审目标 ref，不再恒为当前 HEAD；新增 `excluded=<n>` 字段。
+- `lib/prepare.py`：`verify:` 行改为 `_verify_line()`，随作用域追加 `--commit X`，或 `--from A --to B`；全量与按批两处皆用。
+- `lib/prepare.py`：新增 `### 变更背景` 段，取 `preview` 的 `background`（commit 模式即提交信息），位于 `batches:`/`batch:` 行之后、`### 待审文件` 之前；无背景则整段不出。
+- `lib/prepare.py`：`--exclude` 多个 pattern 合并为一个逗号分隔旗标——实测 `ocr delegate` 重复该旗标只取最后一个，逐次转发会静默丢模式。
+- `lib/prepare.py`：规则组 `rule` 为空时写 `（该规则组无规则文本；按通用判断，并在报告声明。）`，不再留空段让 reviewer 静默退回通用判断。
+- `lib/verify.py`：新增 `--commit`/`--from`/`--to`；`locate()` 增 `new_ref`/`old_ref`——新侧给了 ref 即读该 ref（否则仍读工作区），旧侧读 `old_ref`（缺省 HEAD）；`--commit` 派生 `old_ref=commit^`，`--commit` 与 `--from/--to` 互斥。
+- `shared/prompts/reviewer.md`：快照校验按 `mode` 分口径（commit/range 的 `head` 即目标 ref，勿与 HEAD 相较）；去掉 `filter` 派单里的宿主字段名；`verify:` 要求整行照抄再追加参数。
+- `shared/contract/prepare-output.md`：补 `excluded` 字段、`### 变更背景` 段位置、`verify:` 行可带作用域旗标、规则组空文本的写法，以及 `--plan` 输出形状。
+- `README.md`：使用节补作用域符号表；结构块补 `docs/`；路线补 v0.4.1。
+- `hosts/codebuddy/install.sh`：版本升至 0.4.1（生成物标记随之更新）。
+
 ## v0.4.0
 
 - `lib/plan.py`：分片——按规则组聚，组内切分至每片 ≤5 文件且 ≤250 改动行；超限单文件独占一片。

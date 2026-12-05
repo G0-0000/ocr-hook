@@ -19,6 +19,8 @@
 
 规模参考：70 个语言规则 md（约 496K）、默认并发 8、单组 100 工具轮、每组 2 轮会话；≥4 文件且 ≥200 改动行才触发它的 LLM 分组。最低版本 v1.14.9，需 git ≥ 2.41。
 
+native 流水线 20 阶段与本项目「借用 / 替代 / 不做」的完整对照见 [docs/ocr.md](docs/ocr.md)。
+
 ## 三层结构（改代码前先认边界）
 
 ```
@@ -69,6 +71,7 @@ hosts/     宿主差异：adapter / frontmatter / install
 | v0.2 | `existing_code` + `verify.py` 行号反查 |
 | v0.3 | reviewer 自派 `filter`，findings ≥3 才过滤 |
 | v0.4 | 大 diff 按规则组分批，主 agent 编排 |
+| v0.4.1 | 范围参数（commit/from/to/exclude）贯通注入、快照与行号反查；`docs/ocr.md` |
 | v0.5 | pi 宿主（未做） |
 
 ## 自检

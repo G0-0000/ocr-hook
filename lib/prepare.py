@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Build the review-injection Markdown block from the `ocr delegate` CLI.
 
-Merges `ocr delegate preview` (file list + diff mode) and `ocr delegate rule`
-(resolved rule groups) into one block that a host adapter appends to a review
-prompt. Output keeps the historical ocr-prepare.sh shape — same headings, same
-snapshot line, same table, same rule section — plus one `verify:` line naming
-the snippet locator the reviewer can call to check its line numbers, and one
-`batches:` line naming how many review batches the file list splits into.
+Merges `ocr delegate preview` (file list, diff mode, background, excluded files)
+and `ocr delegate rule` (resolved rule groups) into one block that a host
+adapter appends to a review prompt. Output keeps the historical ocr-prepare.sh
+shape — same headings, same snapshot line, same table, same rule section — plus
+one `verify:` line naming the snippet locator the reviewer can call to check its
+line numbers (pre-loaded with this review's `--commit`/`--from`/`--to`), one
+`batches:` line naming how many review batches the file list splits into, and a
+`### 变更背景` section when the CLI supplies background.
+
+The reviewed ref — `--commit`, else `--to`, else `HEAD` — drives both the
+snapshot's `head` field and the locator's refs, so a commit or range review is
+calibrated against the blob it actually reviewed.
 
 `--plan` prints only that batch plan; `--batch K` prints the block for batch K
 alone (its files, its one rule group), so a large diff is reviewed in pieces.
@@ -78,7 +84,11 @@ def _resolve_repo(repo):
 
 
 def _scope_args(from_ref, to_ref, commit, excludes):
-    """Diff-scope flags forwarded verbatim to both CLI calls."""
+    """Diff-scope flags forwarded verbatim to both CLI calls.
+
+    `ocr delegate` takes one comma-separated `--exclude` and keeps only the last
+    value when the flag repeats, so the patterns are joined into one flag here.
+    """
     args = []
     if from_ref:
         args.extend(["--from", from_ref])
@@ -87,8 +97,8 @@ def _scope_args(from_ref, to_ref, commit, excludes):
     if commit:
         args.extend(["--commit", commit])
     patterns = [excludes] if isinstance(excludes, str) else list(excludes or ())
-    for pattern in patterns:
-        args.extend(["--exclude", pattern])
+    if patterns:
+        args.extend(["--exclude", ",".join(patterns)])
     return args
 
 
@@ -118,9 +128,10 @@ def _escape_cell(value):
     return str(value).replace("|", "\\|")
 
 
-def _short_head(repo):
+def _short_ref(repo, ref):
+    """Abbreviated sha *ref* resolves to; `(no-head)` when it does not resolve."""
     result = subprocess.run(
-        ["git", "-C", repo, "rev-parse", "--short", "HEAD"],
+        ["git", "-C", repo, "rev-parse", "--short", ref],
         capture_output=True, text=True,
     )
     if result.returncode != 0:
@@ -148,16 +159,21 @@ def _file_rows(files):
     return "".join(rows)
 
 
+EMPTY_RULE = "（该规则组无规则文本；按通用判断，并在报告声明。）"
+"""Rendered when a group carries no rule body, so the fallback is never silent."""
+
+
 def _rule_sections(groups):
     sections = []
     for index, group in enumerate(groups, 1):
+        rule = (group.get("rule") or "").strip() or EMPTY_RULE
         sections.append(
             "#### 规则组 %s · pattern=%s · files: %s\n\n%s\n\n"
             % (
                 group.get("group_id", index),
                 group.get("pattern") or "-",
                 ", ".join(group.get("files") or []),
-                (group.get("rule") or "").strip(),
+                rule,
             )
         )
     return "".join(sections)
@@ -182,14 +198,42 @@ def _gather(repo, from_ref, to_ref, commit, excludes):
     return {"repo": repo, "preview": preview, "files": files, "groups": groups}
 
 
-def _snapshot(ctx):
-    return "快照: repo=%s, mode=%s, head=%s, files=%s, time=%s\n" % (
+def _snapshot(ctx, commit, to_ref):
+    """One line pinning repo, diff mode, the reviewed ref and the file counts."""
+    preview = ctx["preview"]
+    return "快照: repo=%s, mode=%s, head=%s, files=%s, excluded=%s, time=%s\n" % (
         ctx["repo"],
-        ctx["preview"].get("mode") or "-",
-        _short_head(ctx["repo"]),
+        preview.get("mode") or "-",
+        _short_ref(ctx["repo"], commit or to_ref or "HEAD"),
         len(ctx["files"]),
+        len(preview.get("excluded_files") or []),
         _now(),
     )
+
+
+def _verify_line(from_ref, to_ref, commit):
+    """The locator command pre-loaded with this review's refs.
+
+    A commit or range review must calibrate against that same blob, so the
+    scope flags travel with the path instead of being re-derived downstream.
+    """
+    line = "verify: %s" % VERIFY_PATH
+    if commit:
+        line += " --commit %s" % commit
+    else:
+        if from_ref:
+            line += " --from %s" % from_ref
+        if to_ref:
+            line += " --to %s" % to_ref
+    return line + "\n"
+
+
+def _background_section(ctx):
+    """The `ocr delegate preview` background (commit message / stated intent)."""
+    text = (ctx["preview"].get("background") or "").strip()
+    if not text:
+        return ""
+    return "### 变更背景\n\n%s\n\n" % text
 
 
 def _batch_group(groups, batch):
@@ -218,9 +262,10 @@ def prepare(repo, from_ref=None, to_ref=None, commit=None, excludes=None):
     batches = plan_batches(ctx["files"], ctx["groups"])
     return (
         HEADING + "\n\n"
-        + _snapshot(ctx)
-        + ("verify: %s\n" % VERIFY_PATH)
+        + _snapshot(ctx, commit, to_ref)
+        + _verify_line(from_ref, to_ref, commit)
         + ("batches: %d\n\n" % len(batches))
+        + _background_section(ctx)
         + "### 待审文件\n| path | status | + | - |\n|---|---|---|---|\n"
         + _file_rows(ctx["files"])
         + "\n### 规则\n\n"
@@ -250,9 +295,10 @@ def prepare_batch(repo, batch_no, from_ref=None, to_ref=None, commit=None,
     batch = batches[batch_no - 1]
     return (
         HEADING + "\n\n"
-        + _snapshot(ctx)
-        + ("verify: %s\n" % VERIFY_PATH)
+        + _snapshot(ctx, commit, to_ref)
+        + _verify_line(from_ref, to_ref, commit)
         + ("batch: %d/%d\n\n" % (batch.index, batch.total))
+        + _background_section(ctx)
         + "### 待审文件\n| path | status | + | - |\n|---|---|---|---|\n"
         + _file_rows(batch.files)
         + "\n### 规则\n\n"

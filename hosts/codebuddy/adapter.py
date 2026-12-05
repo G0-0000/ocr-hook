@@ -3,9 +3,21 @@
 
 Fires on tool_name=Agent with tool_input.subagent_type == "reviewer".
 Requires the task prompt to declare the target repo as `repo=<path>`.
-Appends the "## 本次审查注入" block to the prompt. A `batch=K` (or `batch=K/N`)
-token in the prompt narrows the injected block to that batch. Fail-open: any
-problem prints {} and the Agent call proceeds unchanged.
+Appends the "## 本次审查注入" block to the prompt.
+
+Optional scope tokens name a diff other than the work tree; each may also be
+written `--from=...` style:
+
+    from=<ref>         diff starts at <ref>
+    to=<ref>           diff ends at <ref> (defaults to HEAD when `from` is given)
+    commit=<sha>       review that single commit against its parent
+    exclude=<pattern>  drop matching paths; repeatable, every occurrence kept
+
+`from`, `to` and `commit` are single-valued: when a prompt repeats one, the
+last occurrence wins (`exclude` accumulates instead). A `batch=K` (or
+`batch=K/N`) token in the prompt narrows the injected block to that batch.
+
+Fail-open: any problem prints {} and the Agent call proceeds unchanged.
 """
 
 import json
@@ -28,6 +40,37 @@ TIMEOUT = 20
 
 BATCH_TOKEN = re.compile(r"(?<![A-Za-z0-9_])batch=(\d+)(?:/(\d+))?(?![A-Za-z0-9_])")
 """`batch=K` or `batch=K/N`; the word boundaries keep `mybatch=` out."""
+
+SCOPE_VALUE = r"[A-Za-z0-9_./*?\[\]~^@{},:!-]+"
+"""Value charset for scope tokens: covers git refs (`HEAD~2`, `@{u}`) and glob
+patterns, and stops at whitespace or CJK punctuation so a task sentence such as
+`commit=abc123 只审该提交` keeps only `abc123`."""
+
+SCOPE_TOKENS = tuple(
+    (
+        name,
+        re.compile(
+            r"(?<![A-Za-z0-9_])(?:--)?%s=\s*[\"']?(%s)" % (name, SCOPE_VALUE)
+        ),
+    )
+    for name in ("from", "to", "commit", "exclude")
+)
+"""`from=`, `to=`, `commit=`, `exclude=` with an optional `--` prefix and an
+optional surrounding quote; the lookbehind keeps `myfrom=` out."""
+
+VALUE_TAIL = ",.:;"
+"""Sentence punctuation a task sentence leaves right after a token's value."""
+
+
+def strip_value_tail(value):
+    """Drop trailing sentence punctuation from a matched value.
+
+    `commit=HEAD.` ends a sentence, not a ref: the charset keeps `,`/`.`/`:`/`;`
+    because refs and brace globs need them mid-value (`HEAD~2..HEAD`,
+    `**/*.{py,sh}`, `@{u}`), so only the tail is cleaned. A value that was
+    nothing but punctuation becomes empty and is dropped by the caller.
+    """
+    return value.rstrip(VALUE_TAIL)
 
 
 def log(msg):
@@ -69,8 +112,50 @@ def parse_batch(prompt):
     return number
 
 
-def run_prepare(repo, batch_no=None):
+def parse_scope(prompt):
+    """Scope tokens named by the prompt.
+
+    Returns `{"from": ref|None, "to": ref|None, "commit": sha|None,
+    "exclude": [pattern, ...]}`. Values are tail-stripped of sentence
+    punctuation and empties dropped. Single-valued tokens take the last
+    occurrence; `exclude` keeps every occurrence in prompt order.
+    """
+    text = prompt or ""
+    scope = {"from": None, "to": None, "commit": None, "exclude": []}
+    for name, token in SCOPE_TOKENS:
+        values = [strip_value_tail(value) for value in token.findall(text)]
+        values = [value for value in values if value]
+        if not values:
+            continue
+        if name == "exclude":
+            scope["exclude"] = values
+        else:
+            scope[name] = values[-1]
+    return scope
+
+
+def has_scope(scope):
+    """True when any scope token was named; callers keep the log quiet otherwise."""
+    return bool(scope["from"] or scope["to"] or scope["commit"] or scope["exclude"])
+
+
+def scope_args(scope):
+    """Flags for prepare.py, which accepts them in any order and any repetition."""
+    if not scope:
+        return []
+    args = []
+    for name in ("from", "to", "commit"):
+        value = scope.get(name)
+        if value:
+            args.extend(["--" + name, value])
+    for pattern in scope.get("exclude") or ():
+        args.extend(["--exclude", pattern])
+    return args
+
+
+def run_prepare(repo, batch_no=None, scope=None):
     cmd = [sys.executable, PREPARE, "--repo", repo]
+    cmd.extend(scope_args(scope))
     if batch_no is not None:
         cmd.extend(["--batch", str(batch_no)])
     return subprocess.run(
@@ -106,9 +191,20 @@ def main():
     repo = match.group(1)
 
     batch_no = parse_batch(prompt)
+    scope = parse_scope(prompt)
+    if has_scope(scope):
+        log(
+            "scope: from=%s to=%s commit=%s exclude=%s"
+            % (
+                scope["from"] or "-",
+                scope["to"] or "-",
+                scope["commit"] or "-",
+                ",".join(scope["exclude"]) or "-",
+            )
+        )
 
     try:
-        result = run_prepare(repo, batch_no)
+        result = run_prepare(repo, batch_no, scope)
         if batch_no is not None and failed(result):
             # A batch the plan does not have must not cost the reviewer its block.
             log(
@@ -116,7 +212,7 @@ def main():
                 % (batch_no, result.returncode, (result.stderr or "").strip()[:200])
             )
             batch_no = None
-            result = run_prepare(repo)
+            result = run_prepare(repo, scope=scope)
     except Exception as exc:
         log("skip: prepare failed for %s: %s" % (repo, exc))
         passthrough()

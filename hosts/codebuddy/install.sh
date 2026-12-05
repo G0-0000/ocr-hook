@@ -12,7 +12,7 @@
 # --dry-run prints every action and writes nothing.
 set -euo pipefail
 
-VERSION="0.4.0"
+VERSION="0.4.1"
 # Version this release was validated against. Older ocr means warn only: the
 # delegate JSON shape is not ours to change behind the user's back.
 OCR_VALIDATED="1.14.9"

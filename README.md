@@ -30,12 +30,30 @@ cd ~/tools/ocr-hook
 hook 会追加「## 本次审查注入」块；不写 `repo=` 则不注入（静默退回旧法，不会报错）。
 手动运行：`python3 lib/prepare.py --repo /path/to/repo`。
 
+### 审查范围（可选）
+
+`repo=` 之后可再加以下符号，把审查对象从工作区换成某个提交或区间；也可写成 `--commit=...` 式：
+
+| 符号 | 含义 |
+|---|---|
+| `commit=<sha>` | 审该提交（对其父提交） |
+| `from=<ref> to=<ref>` | 审区间，`to` 缺省为 HEAD |
+| `exclude=<pattern>` | 排除路径，gitignore 风格，可重复（全部生效） |
+
+```
+审 a1dcf9c 这次提交。repo=/path/to/repo commit=a1dcf9c
+审 main~3..main。repo=/path/to/repo from=main~3 to=main exclude=docs/*
+```
+
+三者皆不写即工作区模式。注入块的快照行如实记 `mode=` 与目标 `head=`，`verify:` 行随之带上同一组旗标，故行号校准对准的是所审版本而非当前工作区。
+
 ## 结构
 
 ```
 lib/            纯算法（宿主无关）：prepare / inject / verify / plan
 shared/         两宿主共用：reviewer 与 filter 的正文、注入格式契约、分批规则
 hosts/<name>/   宿主差异：adapter、frontmatter、install
+docs/           OCR native 流水线说明与对照
 ```
 
 硬规矩：`lib/` 与 `shared/` 里不出现任何宿主字段名（`PreToolUse`、`modifiedInput`、`subagent_type` 等）。出现即说明它该落 `hosts/`。
@@ -48,6 +66,7 @@ hosts/<name>/   宿主差异：adapter、frontmatter、install
 | v0.2 | 行号反查（finding 带 `existing_code`，程序校验）✅ |
 | v0.3 | 误报过滤（reviewer 自派 filter，findings≥3 才跑）✅ |
 | v0.4 | 大 diff 分批：按规则组切片，主 agent 按批派单 ✅ |
+| v0.4.1 | 审查范围打通 commit/range：task 里的 `commit=`/`from=`/`to=`/`exclude=` 真抵 prepare，快照与行号校准随范围走，注入块补 `变更背景` 与 `excluded` 计数，空规则组改为明示回退 ✅ |
 | v0.5 | pi 宿主 |
 
 ## 与 Skill 方案的差异

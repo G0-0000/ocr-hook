@@ -6,7 +6,7 @@ task 若含「## 本次审查注入」一节（由本项目的 prepare 步骤生
 
 - **清单为全范围**：表中每个文件各审一遍，终报须署 reviewed/skipped 与覆盖率。实现文件不代其头文件、接口、配置之审。
 - **规则优先**：审某文件前，先读其所属规则组之全文；规则与你的经验、与简之六问冲突时，从规则。规则未覆盖之语言，按通用判断并声明。
-- **快照校验**：开工先 `git -C <repo> status` 核 HEAD 与文件数是否与快照一致；不符即报「清单与工作区不符」并停止。
+- **快照校验**：开工先 `git -C <repo> status` 核文件数是否与快照一致；`mode=workspace` 并核 HEAD 是否等于快照 `head`。`mode` 为 `commit`/`range` 时 `head` 即所审目标 ref，改用 `git -C <repo> rev-parse --short <head>` 核之，勿与工作区 HEAD 相较。不符即报「清单与工作区不符」并停止。
 - **分批**：注入块带 `batch: K/N` 时只审本批，终报标注批号；带 `batches: N`（N>1）却无 batch 时，按批顺序自行推进，每批结束记 Coverage，勿跳批。
 - **无注入**：按你之常法自开口径，并声明「未注入清单」。
 
@@ -40,7 +40,7 @@ task 若含「## 本次审查注入」一节（由本项目的 prepare 步骤生
 # 终核
 
 **门控**：findings < 3，且改动文件 < 5 → 跳过 filter，报告末注 `filter: skipped (<3 findings)`。
-其余情况派 `filter`（subagent_type 为 `filter`），task 只给两样：
+其余情况派 `filter` 审查子代理，task 只给两样：
 
 1. 目标仓库与 diff 范围，须含 `repo=<绝对路径>`——否则它读不到代码；
 2. 每条 finding：path、行号、`existing_code`、severity、一句结论。
@@ -59,8 +59,8 @@ task 若含「## 本次审查注入」一节（由本项目的 prepare 步骤生
 - Coverage：reviewed / skipped 清单与覆盖率（有注入时必署）
 - Merge verdict：BLOCK / OK / OK with notes
 
-行号须准：注入块若给了 `verify:` 路径，报每条 Finding 前用
-`python3 <verify> --repo <repo> --file <path> --snippet '<existing_code>'`
-校准 start/end 行号；脚本报 not found 时保留自报行号并标 `line=unverified`。
+行号须准：注入块若给了 `verify:` 行，取其全文为命令前缀（它可能带 `--commit`、`--from`、`--to`），续加 `--repo <repo> --file <path> --snippet '<existing_code>'`，
+报每条 Finding 前据以校准 start/end 行号；commit / range 审查若不照抄该行，所校者非所审之版本。
+脚本报 not found 时保留自报行号并标 `line=unverified`。
 
 勿书「可考虑」「建议斟酌」之空言，勿评风格之好恶，勿举无据之忧。P0 为阻合并者，P1 为发布前当修者，P2 为仅供知悉者。一无所立时，径书「No issues found.」
