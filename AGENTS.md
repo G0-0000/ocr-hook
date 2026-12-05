@@ -2,6 +2,23 @@
 
 给 AI 编码 agent 的审查子代理注入「待审文件清单 + 语言规则」，规则取自 [open-code-review](https://github.com/alibaba/open-code-review)。不运行它的模型，只借它的确定性部分。
 
+## 依赖：open-code-review（ocr）
+
+阿里开源的代码审查 CLI，Go 编写、npm 分发，命令 `ocr`，Apache-2.0。
+
+**架构**：确定性工程 + LLM agent。选文件、分组、规则匹配、行号定位由程序做；查什么、判什么由模型做。官方称同模型下比通用 agent precision 更高、token 约 1/9，代价是 recall 更低。
+
+**两种模式**：
+
+| 模式 | 谁出模型 | 用途 |
+|---|---|---|
+| native（`ocr review`） | OCR 自己的 provider | 完整流水线：分组→计划→工具循环→过滤 |
+| delegation（`ocr delegate`） | 宿主 agent | OCR 侧 LLM-free，只给清单与规则 |
+
+**本项目只借 delegation 的两条命令**：`preview`（该审哪些文件）与 `rule`（每类文件按什么规则）。不调 `ocr review`，不配 provider，不碰它的分组/计划/过滤/定位。
+
+规模参考：70 个语言规则 md（约 496K）、默认并发 8、单组 100 工具轮、每组 2 轮会话；≥4 文件且 ≥200 改动行才触发它的 LLM 分组。最低版本 v1.14.9，需 git ≥ 2.41。
+
 ## 三层结构（改代码前先认边界）
 
 ```
