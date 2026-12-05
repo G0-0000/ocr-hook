@@ -51,6 +51,23 @@ tools/          （v0.2+）维护者脚本
 | v0.3 | 误报过滤（reviewer 自派 filter，findings≥3 才跑）✅ |
 | v0.4 | pi 宿主 |
 
+## 与 Skill 方案的差异
+
+上游提供 `open-code-review-delegate` skill：读 SKILL.md → 按步骤跑 `ocr delegate preview/rule` → 宿主 agent 自己审。本项目做的是同一件事的**插件化**，差别在执行力而非思路：
+
+| 维度 | 上游 Skill | ocr-hook |
+|---|---|---|
+| 是否注入 | 依赖 agent 被触发后**自觉**去读 skill、跑命令 | Hook 在派单时**强制**注入，不依赖模型自觉 |
+| 注入内容 | agent 跑命令拿输出，可能跳步或漏取 | 由 `lib/prepare.py` 现算，格式固定、可校验 |
+| 串仓防护 | 无 | 快照行（HEAD + 文件数），不符即停 |
+| 行号 | 模型自报，可能漂移 | `lib/verify.py` 用 `existing_code` 程序反查 |
+| 误报处理 | 无 | reviewer 自派 `filter`，≥3 条才付费 |
+| 范围校验 | 无 | prepare 强制逐文件打卡 Coverage |
+| 安装 | `npx skills add`，零配置 | `install.sh` 幂等安装、改动前备份 |
+| 宿主覆盖 | 广（Claude Code / Codex / Cursor / Kimi…） | **窄**：CodeBuddy 已支持，pi 待做 |
+
+诚实说，Skill 有两处我们比不了：**零安装**，以及**跨宿主通用**。如果只是偶尔审一次、或换宿主频繁，直接用上游 skill 更省事。本项目的价值在于把「该审哪些、按什么规则、行号准不准、误报删不删」变成**不依赖模型自觉的流程**——审查每次都走同一条路。
+
 ## 实现注记
 
 - CodeBuddy 的 hook 实现读的是 `hookSpecificOutput.updatedInput`，而官方文档写的是 `modifiedInput`；adapter 两个都输出。
