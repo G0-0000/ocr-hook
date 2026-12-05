@@ -91,20 +91,24 @@ if os.path.exists(target):
     with open(target, encoding="utf-8") as fh:
         old = fh.read()
 
-# A model pinned in the installed file wins over the project default. Model
-# choice changes often and differs per user (the workspace UI edits it), so a
-# regenerate must not wipe it. Insert it before the closing frontmatter fence.
+# Fields pinned in the installed file win over the project default. Model and
+# effort change often and differ per user (the workspace UI edits them), so a
+# regenerate must not wipe them. Carry the installed lines into the new
+# frontmatter, before the closing fence.
+PINNED = ("model:", "effort:")
 if old is not None:
-    installed_model = next(
-        (line for line in old.splitlines() if line.startswith("model:")), None
-    )
-    if installed_model:
+    pinned = [
+        line for line in old.splitlines()
+        if any(line.startswith(field) for field in PINNED)
+    ]
+    if pinned:
         lines = [
             line for line in frontmatter.rstrip("\n").splitlines()
-            if not line.startswith("model:")
+            if not any(line.startswith(field) for field in PINNED)
         ]
         if lines and lines[-1] == "---":
-            lines.insert(len(lines) - 1, installed_model)
+            for line in pinned:
+                lines.insert(len(lines) - 1, line)
             frontmatter = "\n".join(lines) + "\n"
 
 content = frontmatter.rstrip("\n") + "\n\n" + body.rstrip("\n") + "\n" + marker + "\n"

@@ -7,7 +7,7 @@
 - `shared/prompts/ocr-filter.md`：由 `filter.md` 迁移，正文不变，仅改署名与汇总标记。
 - `shared/prompts/ocr-plan.md`：新增预检者正文。
 - `hosts/codebuddy/ocr-filter-frontmatter.yaml`、`hosts/codebuddy/ocr-plan-frontmatter.yaml`：加 `disable-model-invocation: true`，不进主 agent 的候选列表，只能按名派用。
-- `hosts/codebuddy/install.sh`：生成 `ocr-filter`/`ocr-plan`；退役旧 `filter.md`（备份后改名 `.bak-<ts>-ocrhook`）；预检校验 frontmatter 的 `name:` 与目标名一致；重新生成时继承已装文件的 `model:` 行（工作台或用户指定的模型不被覆盖）；版本升至 0.4.2。
+- `hosts/codebuddy/install.sh`：生成 `ocr-filter`/`ocr-plan`；退役旧 `filter.md`（备份后改名 `.bak-<ts>-ocrhook`）；预检校验 frontmatter 的 `name:` 与目标名一致；重新生成时继承已装文件的 `model:` 与 `effort:` 行（工作台或用户指定的模型与推理强度不被覆盖）；版本升至 0.4.2。
 - `shared/contract/prepare-output.md`：补 `plan:` 行，`### 变更背景` 相应移到 `plan:` 之后。
 - `README.md`、`AGENTS.md`、`docs/ocr.md`：同步 v0.4.2 的结构、路线与阶段对照。
 
