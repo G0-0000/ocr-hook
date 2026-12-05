@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.0
+
+- `lib/plan.py`：分片——按规则组聚，组内切分至每片 ≤5 文件且 ≤250 改动行；超限单文件独占一片。
+- `lib/prepare.py`：新增 `--plan`（只打印 `batches: N` 与每批摘要）与 `--batch K`（只输出该批清单与单组规则）；全量输出新增 `batches:` 行。
+- `hosts/codebuddy/adapter.py`：解析 task 中的 `batch=K[/N]`，按批注入；批号非法或失败时回退全量并记 `fallback:`。
+- 编排规则写入 `~/.codebuddy/rules/orchestration.md`：主 agent 用 `git diff --stat` 判规模，≤5 文件且 ≤250 行一次派，超出先 `--plan` 再按批派，≥3 批方可并行（默认 min(3, 批数)）。
+- 实测：8 文件（6 go + 2 yaml）切 3 批；按批注入 460 字节（全量 11,571）；批 1 仅含 2 个 yaml，reviewer 明确未越批。
+
 ## v0.3.0
 
 - `shared/prompts/filter.md`：专用过滤器——只核已报条目、只删不加、不判 severity，输出 keep/drop/uncertain 三档。

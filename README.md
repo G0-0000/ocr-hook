@@ -16,8 +16,8 @@ cd ~/tools/ocr-hook
 ./hosts/codebuddy/install.sh          # 先加 --dry-run 看它要做什么
 ```
 
-它会：检查 `git >= 2.41` 与 `ocr`（缺失时代装）→ 幂等注册 CodeBuddy 的 `PreToolUse` hook → 生成 `~/.codebuddy/agents/reviewer.md`。
-所有改动前都会备份到 `settings.json.bak-<ts>-ocrhook` 与同名 agent 文件。
+它会：检查 `git >= 2.41` 与 `ocr`（缺失时代装）→ 幂等注册 CodeBuddy 的 `PreToolUse` hook → 生成 `~/.codebuddy/agents/reviewer.md` 与 `filter.md` → 安装分批规则到 `~/.codebuddy/rules/orchestration-ocr.md`。
+所有改动前都会备份到 `settings.json.bak-<ts>-ocrhook` 与同名 agent 文件；重复运行只做差异更新。
 
 ## 使用
 
@@ -33,11 +33,9 @@ hook 会追加「## 本次审查注入」块；不写 `repo=` 则不注入（静
 ## 结构
 
 ```
-lib/            纯算法（宿主无关）：prepare / inject
-shared/         两宿主共用：reviewer 正文、注入格式契约
+lib/            纯算法（宿主无关）：prepare / inject / verify / plan
+shared/         两宿主共用：reviewer 与 filter 的正文、注入格式契约、分批规则
 hosts/<name>/   宿主差异：adapter、frontmatter、install
-data/           （v0.2+）vendored 规则，可选
-tools/          （v0.2+）维护者脚本
 ```
 
 硬规矩：`lib/` 与 `shared/` 里不出现任何宿主字段名（`PreToolUse`、`modifiedInput`、`subagent_type` 等）。出现即说明它该落 `hosts/`。
@@ -49,7 +47,8 @@ tools/          （v0.2+）维护者脚本
 | v0.1 | 代安装 ocr、CodeBuddy 注入 ✅ |
 | v0.2 | 行号反查（finding 带 `existing_code`，程序校验）✅ |
 | v0.3 | 误报过滤（reviewer 自派 filter，findings≥3 才跑）✅ |
-| v0.4 | pi 宿主 |
+| v0.4 | 大 diff 分批：按规则组切片，主 agent 按批派单 ✅ |
+| v0.5 | pi 宿主 |
 
 ## 与 Skill 方案的差异
 

@@ -5,7 +5,11 @@ Merges `ocr delegate preview` (file list + diff mode) and `ocr delegate rule`
 (resolved rule groups) into one block that a host adapter appends to a review
 prompt. Output keeps the historical ocr-prepare.sh shape — same headings, same
 snapshot line, same table, same rule section — plus one `verify:` line naming
-the snippet locator the reviewer can call to check its line numbers.
+the snippet locator the reviewer can call to check its line numbers, and one
+`batches:` line naming how many review batches the file list splits into.
+
+`--plan` prints only that batch plan; `--batch K` prints the block for batch K
+alone (its files, its one rule group), so a large diff is reviewed in pieces.
 
 Standard library only.
 """
@@ -17,6 +21,10 @@ import subprocess
 import sys
 from datetime import datetime
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from plan import plan_batches, plan_summary  # noqa: E402  (sibling module)
+
 HEADING = "## 本次审查注入（ocr prepare）"
 
 VERIFY_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "verify.py")
@@ -26,7 +34,7 @@ NO_FILES_BLOCK = HEADING + "\n\n无可审查文件（no reviewable files），�
 
 USAGE = (
     "usage: %s --repo <path> [--from <ref>] [--to <ref>] "
-    "[--commit <hash>] [--exclude <patterns>]"
+    "[--commit <hash>] [--exclude <patterns>] [--plan | --batch <K>]"
 )
 
 
@@ -155,43 +163,100 @@ def _rule_sections(groups):
     return "".join(sections)
 
 
-def prepare(repo, from_ref=None, to_ref=None, commit=None, excludes=None):
-    """Return the injection block for *repo* as a Markdown string.
-
-    *excludes* is a comma-separated pattern string or a sequence of patterns
-    (one `--exclude` flag per pattern, as the shell script forwarded them).
-    """
+def _gather(repo, from_ref, to_ref, commit, excludes):
+    """Run preview (+ rule when there are files); return the shared pieces."""
     ocr_bin = resolve_ocr_bin()
     repo = _resolve_repo(repo)
     scope = _scope_args(from_ref, to_ref, commit, excludes)
 
     preview = _load_json(_run_cli(ocr_bin, "preview", repo, scope), "preview")
     files = preview.get("reviewable_files") or []
-    if not files:
-        return NO_FILES_BLOCK
+    groups = []
+    if files:
+        # `delegate rule` rejects an empty path list, hence the guard.
+        paths = [item["path"] for item in files if item.get("path")]
+        if not paths:
+            raise PrepareError("preview reported files but yielded no paths")
+        rules = _load_json(_run_cli(ocr_bin, "rule", repo, scope, paths), "rule")
+        groups = rules.get("groups") or []
+    return {"repo": repo, "preview": preview, "files": files, "groups": groups}
 
-    # `delegate rule` rejects an empty path list, hence the early return above.
-    paths = [item["path"] for item in files if item.get("path")]
-    if not paths:
-        raise PrepareError("preview reported files but yielded no paths")
 
-    rules = _load_json(_run_cli(ocr_bin, "rule", repo, scope, paths), "rule")
-
-    snapshot = "快照: repo=%s, mode=%s, head=%s, files=%s, time=%s\n" % (
-        repo,
-        preview.get("mode") or "-",
-        _short_head(repo),
-        len(files),
+def _snapshot(ctx):
+    return "快照: repo=%s, mode=%s, head=%s, files=%s, time=%s\n" % (
+        ctx["repo"],
+        ctx["preview"].get("mode") or "-",
+        _short_head(ctx["repo"]),
+        len(ctx["files"]),
         _now(),
     )
+
+
+def _batch_group(groups, batch):
+    """The single rule group owning *batch*; a default batch has no rule body."""
+    for position, group in enumerate(groups, 1):
+        if group.get("group_id", position) == batch.group_id:
+            return [group]
+    return [{
+        "group_id": batch.group_id,
+        "pattern": batch.pattern,
+        "files": [item.get("path", "") for item in batch.files],
+        "rule": "",
+    }]
+
+
+def prepare(repo, from_ref=None, to_ref=None, commit=None, excludes=None):
+    """Return the injection block for *repo* as a Markdown string.
+
+    *excludes* is a comma-separated pattern string or a sequence of patterns
+    (one `--exclude` flag per pattern, as the shell script forwarded them).
+    """
+    ctx = _gather(repo, from_ref, to_ref, commit, excludes)
+    if not ctx["files"]:
+        return NO_FILES_BLOCK
+
+    batches = plan_batches(ctx["files"], ctx["groups"])
     return (
         HEADING + "\n\n"
-        + snapshot
-        + ("verify: %s\n\n" % VERIFY_PATH)
+        + _snapshot(ctx)
+        + ("verify: %s\n" % VERIFY_PATH)
+        + ("batches: %d\n\n" % len(batches))
         + "### 待审文件\n| path | status | + | - |\n|---|---|---|---|\n"
-        + _file_rows(files)
+        + _file_rows(ctx["files"])
         + "\n### 规则\n\n"
-        + _rule_sections(rules.get("groups") or [])
+        + _rule_sections(ctx["groups"])
+    )
+
+
+def plan_block(repo, from_ref=None, to_ref=None, commit=None, excludes=None):
+    """Return only the batch plan: a `batches: N` count plus one line per batch."""
+    ctx = _gather(repo, from_ref, to_ref, commit, excludes)
+    batches = plan_batches(ctx["files"], ctx["groups"])
+    return "batches: %d\n" % len(batches) + plan_summary(batches)
+
+
+def prepare_batch(repo, batch_no, from_ref=None, to_ref=None, commit=None,
+                  excludes=None):
+    """Return the block for batch *batch_no* alone: its files, its one rule group."""
+    ctx = _gather(repo, from_ref, to_ref, commit, excludes)
+    if not ctx["files"]:
+        return NO_FILES_BLOCK
+
+    batches = plan_batches(ctx["files"], ctx["groups"])
+    if not 1 <= batch_no <= len(batches):
+        raise PrepareError(
+            "batch %d out of range (1..%d)" % (batch_no, len(batches))
+        )
+    batch = batches[batch_no - 1]
+    return (
+        HEADING + "\n\n"
+        + _snapshot(ctx)
+        + ("verify: %s\n" % VERIFY_PATH)
+        + ("batch: %d/%d\n\n" % (batch.index, batch.total))
+        + "### 待审文件\n| path | status | + | - |\n|---|---|---|---|\n"
+        + _file_rows(batch.files)
+        + "\n### 规则\n\n"
+        + _rule_sections(_batch_group(ctx["groups"], batch))
     )
 
 
@@ -199,12 +264,27 @@ def _parse_argv(argv):
     repo = None
     from_ref = to_ref = commit = None
     excludes = []
+    plan = False
+    batch_no = None
     index = 0
     while index < len(argv):
         arg = argv[index]
         if arg in ("-h", "--help"):
             print(USAGE % os.path.basename(sys.argv[0]))
             raise SystemExit(0)
+        if arg == "--plan":
+            plan = True
+            index += 1
+            continue
+        if arg == "--batch":
+            if index + 1 >= len(argv):
+                raise PrepareError("missing value for --batch")
+            value = argv[index + 1]
+            if not (value.isdigit() and int(value) >= 1):
+                raise PrepareError("--batch expects a positive integer, got: %s" % value)
+            batch_no = int(value)
+            index += 2
+            continue
         if arg in ("--repo", "--from", "--to", "--commit", "--exclude"):
             if index + 1 >= len(argv):
                 raise PrepareError("missing value for %s" % arg)
@@ -222,13 +302,22 @@ def _parse_argv(argv):
             index += 2
             continue
         raise PrepareError("unknown argument: %s" % arg)
-    return repo, from_ref, to_ref, commit, excludes or None
+    if plan and batch_no is not None:
+        raise PrepareError("--plan and --batch are mutually exclusive")
+    return repo, from_ref, to_ref, commit, excludes or None, plan, batch_no
 
 
 def main(argv):
     try:
-        repo, from_ref, to_ref, commit, excludes = _parse_argv(argv)
-        sys.stdout.write(prepare(repo, from_ref, to_ref, commit, excludes))
+        repo, from_ref, to_ref, commit, excludes, plan, batch_no = _parse_argv(argv)
+        if plan:
+            sys.stdout.write(plan_block(repo, from_ref, to_ref, commit, excludes))
+        elif batch_no is not None:
+            sys.stdout.write(
+                prepare_batch(repo, batch_no, from_ref, to_ref, commit, excludes)
+            )
+        else:
+            sys.stdout.write(prepare(repo, from_ref, to_ref, commit, excludes))
     except PrepareError as exc:
         print("ocr-prepare: %s" % exc, file=sys.stderr)
         return 1

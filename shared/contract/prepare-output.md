@@ -7,6 +7,8 @@
 
 快照: repo=<绝对路径>, mode=<workspace|range|commit>, head=<短 sha>, files=<n>, time=<ISO8601>
 verify: <lib/verify.py 的绝对路径>
+batches: <总批数>
+batch: <K>/<N>            # 仅按批注入时出现
 
 ### 待审文件
 | path | status | + | - |

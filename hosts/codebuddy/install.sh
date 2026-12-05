@@ -6,12 +6,13 @@
 # 1. preflight: git >= 2.41, ocr present (install once if missing), inputs present
 # 2. settings.json: back it up, then add/replace the PreToolUse "Agent" hook
 # 3. ~/.codebuddy/agents/{reviewer,filter}.md: regenerate from the project sources
-# 4. warnings only (legacy scripts left behind)
+# 4. ~/.codebuddy/rules/orchestration-ocr.md: install the batching rule
+# 5. warnings only (legacy scripts left behind)
 #
 # --dry-run prints every action and writes nothing.
 set -euo pipefail
 
-VERSION="0.1.0"
+VERSION="0.4.0"
 # Version this release was validated against. Older ocr means warn only: the
 # delegate JSON shape is not ours to change behind the user's back.
 OCR_VALIDATED="1.14.9"
@@ -25,6 +26,8 @@ REVIEWER_FRONTMATTER="$PROJECT/hosts/codebuddy/frontmatter.yaml"
 REVIEWER_PROMPT="$PROJECT/shared/prompts/reviewer.md"
 FILTER_FRONTMATTER="$PROJECT/hosts/codebuddy/filter-frontmatter.yaml"
 FILTER_PROMPT="$PROJECT/shared/prompts/filter.md"
+RULE_SRC="$PROJECT/shared/rules/orchestration-ocr.md"
+RULE_DST="$HOME/.codebuddy/rules/orchestration-ocr.md"
 
 SETTINGS="$HOME/.codebuddy/settings.json"
 AGENTS_DIR="$HOME/.codebuddy/agents"
@@ -109,7 +112,7 @@ os.replace(tmp, target)
 PY
 }
 
-say "==> [1/4] preflight"
+say "==> [1/5] preflight"
 
 command -v python3 >/dev/null 2>&1 || die "python3 not found on PATH"
 
@@ -164,6 +167,7 @@ missing=()
 [ -f "$REVIEWER_PROMPT" ] || missing+=("$REVIEWER_PROMPT")
 [ -f "$FILTER_FRONTMATTER" ] || missing+=("$FILTER_FRONTMATTER")
 [ -f "$FILTER_PROMPT" ] || missing+=("$FILTER_PROMPT")
+[ -f "$RULE_SRC" ] || missing+=("$RULE_SRC")
 if [ "${#missing[@]}" -gt 0 ]; then
   for path in "${missing[@]}"; do
     if [ "$DRY" -eq 1 ]; then warn "missing input: $path (dry-run continues)"; else die "missing input: $path"; fi
@@ -184,7 +188,7 @@ done
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 
-say "==> [2/4] PreToolUse hook -> $SETTINGS"
+say "==> [2/5] PreToolUse hook -> $SETTINGS"
 BACKUP="$SETTINGS.bak-$STAMP-ocrhook"
 if [ ! -f "$SETTINGS" ]; then
   warn "$SETTINGS not found; it would be created"
@@ -262,11 +266,33 @@ os.replace(tmp, path)
 print("    wrote %s" % path)
 PY
 
-say "==> [3/4] generate agent files in $AGENTS_DIR"
+say "==> [3/5] generate agent files in $AGENTS_DIR"
 generate_agent reviewer "$REVIEWER_FRONTMATTER" "$REVIEWER_PROMPT"
 generate_agent filter "$FILTER_FRONTMATTER" "$FILTER_PROMPT"
 
-say "==> [4/4] checks"
+say "==> [4/5] batching rule -> $RULE_DST"
+if [ -f "$RULE_DST" ] && cmp -s "$RULE_SRC" "$RULE_DST"; then
+  say "    orchestration-ocr.md: already up to date"
+else
+  if [ -f "$RULE_DST" ]; then
+    if [ "$DRY" -eq 1 ]; then
+      say "[dry-run] cp -p $RULE_DST $RULE_DST.bak-$STAMP-ocrhook"
+    else
+      cp -p "$RULE_DST" "$RULE_DST.bak-$STAMP-ocrhook"
+      say "    backup: $RULE_DST.bak-$STAMP-ocrhook"
+    fi
+  fi
+  if [ "$DRY" -eq 1 ]; then
+    say "[dry-run] mkdir -p $(dirname "$RULE_DST")"
+    say "[dry-run] cp -p $RULE_SRC $RULE_DST"
+  else
+    mkdir -p "$(dirname "$RULE_DST")"
+    cp -p "$RULE_SRC" "$RULE_DST"
+    say "    installed: $RULE_DST"
+  fi
+fi
+
+say "==> [5/5] checks"
 legacy=()
 for path in "$LEGACY_DIR"/ocr-*.sh "$LEGACY_DIR"/ocr-*.py; do
   if [ -f "$path" ]; then legacy+=("$path"); fi
