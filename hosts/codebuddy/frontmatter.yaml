@@ -1,0 +1,7 @@
+---
+name: reviewer
+description: 代码审查者：审 diff / 方案 / 提议之解 / 代码库体况 / PR，按注入的清单与规则逐文件打卡，出据定级 P0-P2。
+tools: Read, Grep, Glob, Bash, Agent
+effort: max
+model: minimax-m4
+---
