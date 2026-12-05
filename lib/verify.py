@@ -26,7 +26,8 @@ SIDES = ("new", "old")
 
 USAGE = (
     "usage: %s --repo <git root> --file <relative path> --snippet <text> "
-    "[--side new|old] [--hint <line>] [--commit <sha> | --from <ref> [--to <ref>]]"
+    "[--side new|old] [--hint <line>] [--no-search] "
+    "[--commit <sha> | --from <ref> [--to <ref>]]"
 )
 
 
@@ -141,10 +142,59 @@ def locate(repo, file, snippet, side="new", hint=None, new_ref=None, old_ref=Non
     return (start + 1, start + len(needle))
 
 
+def _probe_line(snippet):
+    """The snippet line most likely to be unique, used as the grep query."""
+    return max(_snippet_lines(snippet), key=len)
+
+
+def _grep_candidates(repo, probe, ref):
+    """Files that contain *probe*, from `git grep -F -l`.
+
+    A ref search prefixes each path with `<ref>:`; strip that so the caller
+    gets a repo-relative path either way. Exit 1 (no match) is not an error.
+    """
+    cmd = ["git", "-C", repo, "grep", "-F", "-l", "-e", probe]
+    if ref:
+        cmd.append(ref)
+    cmd.append("--")
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if result.returncode not in (0, 1):
+        return []
+    lines = [line for line in result.stdout.splitlines() if line]
+    if ref:
+        return [line.split(":", 1)[1] for line in lines if ":" in line]
+    return lines
+
+
+def locate_across(repo, snippet, side="new", new_ref=None, old_ref=None, limit=50):
+    """Search every repo file for *snippet* when it is not in the named file.
+
+    Returns ``(path, start, end)`` only when exactly one file holds the whole
+    snippet; ambiguity (or no hit) returns ``None`` rather than guessing. The
+    grep query is the longest snippet line, then each candidate is verified
+    with the same line-wise matcher `locate` uses.
+    """
+    probe = _probe_line(snippet)
+    repo = _resolve_repo(repo)
+    ref = new_ref if side == "new" else (old_ref or "HEAD")
+    candidates = _grep_candidates(repo, probe, ref)
+    hits = []
+    for path in candidates[:limit]:
+        try:
+            found = locate(repo, path, snippet, side, None, new_ref, old_ref)
+        except VerifyError:
+            continue
+        if found:
+            hits.append((path, found[0], found[1]))
+    return hits[0] if len(hits) == 1 else None
+
+
 def _parse_argv(argv):
     options = {
         "repo": None, "file": None, "snippet": None, "side": "new", "hint": None,
-        "commit": None, "from": None, "to": None,
+        "commit": None, "from": None, "to": None, "search": True,
     }
     index = 0
     while index < len(argv):
@@ -152,6 +202,10 @@ def _parse_argv(argv):
         if arg in ("-h", "--help"):
             print(USAGE % os.path.basename(sys.argv[0]))
             raise SystemExit(0)
+        if arg == "--no-search":
+            options["search"] = False
+            index += 1
+            continue
         if arg not in (
             "--repo", "--file", "--snippet", "--side", "--hint",
             "--commit", "--from", "--to",
@@ -191,6 +245,14 @@ def main(argv):
         print("ocr-verify: %s" % exc, file=sys.stderr)
         return 1
     if found is None:
+        if options["search"]:
+            cross = locate_across(
+                options["repo"], options["snippet"], options["side"],
+                new_ref, old_ref,
+            )
+            if cross:
+                print("%s %d %d" % cross)
+                return 0
         print("not found")
         return 2
     print("%d %d" % found)

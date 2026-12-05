@@ -3,7 +3,8 @@
 ## v0.4.2
 
 - `lib/prepare.py`：注入块新增 `plan: required|skip`，按本次注入集合判（单文件 ≥50 行，或多文件合计 ≥100 行），阈值同 ocr review 的 `PlanRequired`；全量与 `--batch` 各取其集合。
-- `shared/prompts/reviewer.md`：新增「计划先行」——见 `plan: required` 先派 `ocr-plan`，拿回关注点清单再开审，清单不入 findings；`filter` 派单改名 `ocr-filter`。
+- `lib/verify.py`：本文件找不到片段时，用 `git grep -F`（取最长行作查询）在仓库内跨文件搜，逐段校验；唯一命中输出 `path start end`，歧义或无命中仍 `not found`；新增 `--no-search` 可关。
+- `shared/prompts/reviewer.md`：新增「计划先行」——见 `plan: required` 先派 `ocr-plan`，拿回关注点清单再开审，清单不入 findings；`filter` 派单改名 `ocr-filter`；行号校准时支持 `path start end` 三值输出（跨文件重定位）。
 - `shared/prompts/ocr-filter.md`：由 `filter.md` 迁移，正文不变，仅改署名与汇总标记。
 - `shared/prompts/ocr-plan.md`：新增预检者正文。
 - `hosts/codebuddy/ocr-filter-frontmatter.yaml`、`hosts/codebuddy/ocr-plan-frontmatter.yaml`：加 `disable-model-invocation: true`，不进主 agent 的候选列表，只能按名派用。

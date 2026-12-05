@@ -74,6 +74,7 @@ task 若含「## 本次审查注入」一节（由本项目的 prepare 步骤生
 
 行号须准：注入块若给了 `verify:` 行，取其全文为命令前缀（它可能带 `--commit`、`--from`、`--to`），续加 `--repo <repo> --file <path> --snippet '<existing_code>'`，
 报每条 Finding 前据以校准 start/end 行号；commit / range 审查若不照抄该行，所校者非所审之版本。
-脚本报 not found 时保留自报行号并标 `line=unverified`。
+输出两数 `start end` 即本文件行号；输出 `path start end` 三值，表示片段实际在另一文件，改报该文件与行号，并在报告注明 `relocated to <path>`。
+脚本报 not found（含跨文件搜也找不到、或命中多处无法确定）时保留自报行号并标 `line=unverified`。
 
 勿书「可考虑」「建议斟酌」之空言，勿评风格之好恶，勿举无据之忧。P0 为阻合并者，P1 为发布前当修者，P2 为仅供知悉者。一无所立时，径书「No issues found.」

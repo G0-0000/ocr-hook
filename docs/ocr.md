@@ -54,7 +54,7 @@ ocr
 | 6 | 子任务池 | 每组子任务、有界并行 | `--concurrency`(8)、`--timeout`(15 min ×1/2/3) | 不做（宿主自行并发） |
 | 7 | 工具循环 | 有界多轮工具调用；工具失败连击即中止 | `--max-tools`、`--max-tokens`；review 100 轮、scan 60、analysis 300 | 不做（沿用宿主循环，无轮数/token 预算） |
 | 8 | 记忆压缩 | 上下文超窗时压缩后继续 | 自动 | 不做（宿主管理） |
-| 9 | 定位 / 重定位 | 模型给 `existing_code`，程序匹配 diff 行；失配时 LLM `RE_LOCATION_TASK`(180 s) 重新提取 | 自动 | 部分：`lib/verify.py` 做确定性一半，无 LLM 回退 |
+| 9 | 定位 / 重定位 | 模型给 `existing_code`，程序匹配 diff 行；失配时 LLM `RE_LOCATION_TASK`(180 s) 重新提取 | 自动 | 部分：`lib/verify.py` 做确定性匹配，失配先 `git grep -F` 跨文件搜，无 LLM 回退 |
 | 10 | LLM 后置过滤 | 全部组跑完后对候选评论做两级否决（protected-subject → value） | `--no-filter` 可关 | 替代：reviewer 派隐藏的 `ocr-filter` 子代理（仅条目，模型驱动） |
 | 11 | 多轮审查 | 整轮重复 | `--effort low/medium/high` = 1/2/3 轮；`MAX_REVIEW_ROUNDS`=2 | 不做 |
 | 12 | 分析模式 | 独立 agent 产出 Behavior / Impact / 维护者决策，含 FINAL_ROUND | `--analysis`；仅 text/json、commit/range | 不做 |
@@ -120,7 +120,7 @@ CLI 默认：`--concurrency 8`、`--max-git-procs 16`、`--timeout 15` min（按
 | 4 分组 | `lib/plan.py`：按规则组切批，≤5 文件且 ≤250 改动行 | 无语义 bundle（配对的 `*_en.properties` 可能被切散）、无 token 估算、阈值为本地调参 |
 | 5 计划 | `lib/prepare.py` 判 `plan: required\|skip`；reviewer 派隐藏的 `ocr-plan` 出关注点清单 | 单次纯文本清单，无 JSON、无 scan 的 `checkpoints` 结构；阈值 50/100 同 native review，但按批切后逐批判定 |
 | 7 工具循环 | 宿主的 agent 工具循环 | 无轮数上限、无 token 预算、无失败连击中止 |
-| 9 定位 | `lib/verify.py`：片段→精确行号（缩进无关滑窗、`--hint` 消歧、scope 感知） | 无 LLM 回退；失配即报 `line=unverified` |
+| 9 定位 | `lib/verify.py`：片段→精确行号（缩进无关滑窗、`--hint` 消歧、scope 感知）；失配再 `git grep -F` 跨文件搜 | 无 LLM 回退；跨文件歧义或无命中即报 `line=unverified` |
 | 10 过滤 | reviewer 派隐藏的 `ocr-filter` 子代理（findings≥3 且改动≥5 文件才跑） | 输入只有 reviewer 的条目，模型驱动；native 是程序侧两级否决、独立于 reviewer 叙事 |
 
 ### 有意不做
