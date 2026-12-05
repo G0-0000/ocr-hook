@@ -1,0 +1,7 @@
+---
+name: ocr-filter
+description: 误报过滤器，仅由 reviewer 派用：只核已报 finding 的真伪，输出 keep/drop/uncertain，不发现新问题、不判 severity、不改文件。
+tools: Read, Grep, Glob, Bash
+effort: medium
+disable-model-invocation: true
+---

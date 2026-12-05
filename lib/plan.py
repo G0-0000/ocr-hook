@@ -35,7 +35,11 @@ class Batch(object):
 
 
 def _changed_lines(item):
-    return int(item.get("insertions") or 0) + int(item.get("deletions") or 0)
+    """Changed lines for a preview item; a non-numeric field counts as zero."""
+    try:
+        return int(item.get("insertions") or 0) + int(item.get("deletions") or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _split_group(group_id, pattern, files, max_files, max_lines):

@@ -9,6 +9,7 @@
 verify: <lib/verify.py 的绝对路径>[ --commit <sha> | --from <ref> [--to <ref>]]
 batches: <总批数>
 batch: <K>/<N>            # 仅按批注入时出现
+plan: <required|skip>     # 见下
 
 ### 变更背景              # 仅当 ocr 给出 background 时出现
 
@@ -30,7 +31,8 @@ batch: <K>/<N>            # 仅按批注入时出现
 - `快照` 行单行，键值以 `, ` 分隔；`files` 为 reviewable 数量，`excluded` 为 `excluded_files` 数量。
 - `快照` 的 `head` 是**所审目标 ref**：有 `--commit` 取之，否则取 `--to`，皆无则 `HEAD`（即 workspace 模式）。故 commit / range 审查的 `head` 不等于当前工作区 HEAD，不足为异常。
 - `verify` 行给出反查脚本绝对路径；reviewer 用它校准 Finding 行号，缺失即视为 v0.2 未安装。其后可带本次审查的作用域旗标（`--commit X`，或 `--from A --to B`），reviewer 须照抄该行再追加自己的参数——否则所校者非所审之版本。
-- `### 变更背景` 段可选，位置固定在 `batches:`/`batch:` 行之后、`### 待审文件` 之前；内容为 `ocr delegate preview` 的 `background` 原文（commit 模式即提交信息；无背景时整段不出现）。
+- `plan:` 行紧跟 `batches:`/`batch:`，值 `required` 或 `skip`；按本次注入的集合判定（`--batch` 取该批，否则取全部）：单文件改动 ≥50 行，或多文件且合计 ≥100 行，即 `required`。`required` 时 reviewer 先派 `ocr-plan` 再开审。
+- `### 变更背景` 段可选，位置固定在 `plan:` 行之后、`### 待审文件` 之前；内容为 `ocr delegate preview` 的 `background` 原文（commit 模式即提交信息；无背景时整段不出现）。
 - 表头与分隔行固定；单元格中的 `|` 需转义。
 - 空清单时整块只有标题与一句 `无可审查文件（no reviewable files），跳过规则解析。`
 - 规则组按 `group_id` 升序；无 `group_id` 时用序号；`pattern` 缺失写 `-`。

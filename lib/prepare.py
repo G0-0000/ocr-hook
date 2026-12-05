@@ -7,8 +7,9 @@ adapter appends to a review prompt. Output keeps the historical ocr-prepare.sh
 shape — same headings, same snapshot line, same table, same rule section — plus
 one `verify:` line naming the snippet locator the reviewer can call to check its
 line numbers (pre-loaded with this review's `--commit`/`--from`/`--to`), one
-`batches:` line naming how many review batches the file list splits into, and a
-`### 变更背景` section when the CLI supplies background.
+`batches:` line naming how many review batches the file list splits into, one
+`plan:` line saying whether this batch is large enough to warrant a pre-review
+plan, and a `### 变更背景` section when the CLI supplies background.
 
 The reviewed ref — `--commit`, else `--to`, else `HEAD` — drives both the
 snapshot's `head` field and the locator's refs, so a commit or range review is
@@ -29,7 +30,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from plan import plan_batches, plan_summary  # noqa: E402  (sibling module)
+from plan import _changed_lines, plan_batches, plan_summary  # noqa: E402
 
 HEADING = "## 本次审查注入（ocr prepare）"
 
@@ -162,6 +163,25 @@ def _file_rows(files):
 EMPTY_RULE = "（该规则组无规则文本；按通用判断，并在报告声明。）"
 """Rendered when a group carries no rule body, so the fallback is never silent."""
 
+PLAN_SINGLE_FILE_LINES = 50
+"""One file with this many changed lines is worth a pre-review plan."""
+PLAN_GROUP_MIN_FILES = 2
+"""A batch needs at least this many files to use the group threshold."""
+PLAN_GROUP_LINES = 100
+"""Such a batch must total this many changed lines to trigger a plan."""
+
+
+def plan_required(files):
+    """Mirror ocr's review-mode plan gate: one big file, or a big multi-file batch."""
+    counts = [_changed_lines(item) for item in files]
+    if len(files) >= PLAN_GROUP_MIN_FILES and sum(counts) >= PLAN_GROUP_LINES:
+        return True
+    return any(count >= PLAN_SINGLE_FILE_LINES for count in counts)
+
+
+def _plan_line(files):
+    return "plan: %s\n" % ("required" if plan_required(files) else "skip")
+
 
 def _rule_sections(groups):
     sections = []
@@ -264,7 +284,9 @@ def prepare(repo, from_ref=None, to_ref=None, commit=None, excludes=None):
         HEADING + "\n\n"
         + _snapshot(ctx, commit, to_ref)
         + _verify_line(from_ref, to_ref, commit)
-        + ("batches: %d\n\n" % len(batches))
+        + ("batches: %d\n" % len(batches))
+        + _plan_line(ctx["files"])
+        + "\n"
         + _background_section(ctx)
         + "### 待审文件\n| path | status | + | - |\n|---|---|---|---|\n"
         + _file_rows(ctx["files"])
@@ -297,7 +319,9 @@ def prepare_batch(repo, batch_no, from_ref=None, to_ref=None, commit=None,
         HEADING + "\n\n"
         + _snapshot(ctx, commit, to_ref)
         + _verify_line(from_ref, to_ref, commit)
-        + ("batch: %d/%d\n\n" % (batch.index, batch.total))
+        + ("batch: %d/%d\n" % (batch.index, batch.total))
+        + _plan_line(batch.files)
+        + "\n"
         + _background_section(ctx)
         + "### 待审文件\n| path | status | + | - |\n|---|---|---|---|\n"
         + _file_rows(batch.files)

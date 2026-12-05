@@ -25,7 +25,7 @@ native 流水线 20 阶段与本项目「借用 / 替代 / 不做」的完整对
 
 ```
 lib/       纯算法，宿主无关：prepare / inject / verify / plan
-shared/    两宿主共用：reviewer 与 filter 的正文、注入格式契约、分批规则
+shared/    两宿主共用：reviewer / ocr-filter / ocr-plan 的正文、注入格式契约、分批规则
 hosts/     宿主差异：adapter / frontmatter / install
 ```
 
@@ -36,6 +36,7 @@ hosts/     宿主差异：adapter / frontmatter / install
 1. **注入**：`prepare.py` 调 `ocr delegate preview/rule` → Markdown 块 → adapter 追加到 reviewer 的 task。
 2. **校准**：reviewer 每条 finding 带 `existing_code`，`verify.py` 反查精确行号。
 3. **分批**：`plan.py` 按规则组切片（≤5 文件且 ≤250 改动行）；`prepare --plan` 看批数，`--batch K` 只出该批。
+4. **计划**：`prepare` 按批判 `plan: required|skip`；reviewer 见 `required` 先派隐藏的 `ocr-plan`，拿回关注点清单再开审。
 
 ## 契约
 
@@ -72,6 +73,7 @@ hosts/     宿主差异：adapter / frontmatter / install
 | v0.3 | reviewer 自派 `filter`，findings ≥3 才过滤 |
 | v0.4 | 大 diff 按规则组分批，主 agent 编排 |
 | v0.4.1 | 范围参数（commit/from/to/exclude）贯通注入、快照与行号反查；`docs/ocr.md` |
+| v0.4.2 | 计划预检：注入 `plan: required\|skip`，reviewer 派隐藏的 `ocr-plan`；`filter` 改名隐藏的 `ocr-filter` |
 | v0.5 | pi 宿主（未做） |
 
 ## 自检

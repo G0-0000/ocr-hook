@@ -16,7 +16,7 @@ cd ~/tools/ocr-hook
 ./hosts/codebuddy/install.sh          # 先加 --dry-run 看它要做什么
 ```
 
-它会：检查 `git >= 2.41` 与 `ocr`（缺失时代装）→ 幂等注册 CodeBuddy 的 `PreToolUse` hook → 生成 `~/.codebuddy/agents/reviewer.md` 与 `filter.md` → 安装分批规则到 `~/.codebuddy/rules/orchestration-ocr.md`。
+它会：检查 `git >= 2.41` 与 `ocr`（缺失时代装）→ 幂等注册 CodeBuddy 的 `PreToolUse` hook → 生成 `~/.codebuddy/agents/reviewer.md` 与隐藏的 `ocr-filter.md`、`ocr-plan.md` → 安装分批规则到 `~/.codebuddy/rules/orchestration-ocr.md`。
 所有改动前都会备份到 `settings.json.bak-<ts>-ocrhook` 与同名 agent 文件；重复运行只做差异更新。
 
 ## 使用
@@ -51,7 +51,7 @@ hook 会追加「## 本次审查注入」块；不写 `repo=` 则不注入（静
 
 ```
 lib/            纯算法（宿主无关）：prepare / inject / verify / plan
-shared/         两宿主共用：reviewer 与 filter 的正文、注入格式契约、分批规则
+shared/         两宿主共用：reviewer / ocr-filter / ocr-plan 的正文、注入格式契约、分批规则
 hosts/<name>/   宿主差异：adapter、frontmatter、install
 docs/           OCR native 流水线说明与对照
 ```
@@ -67,6 +67,7 @@ docs/           OCR native 流水线说明与对照
 | v0.3 | 误报过滤（reviewer 自派 filter，findings≥3 才跑）✅ |
 | v0.4 | 大 diff 分批：按规则组切片，主 agent 按批派单 ✅ |
 | v0.4.1 | 审查范围打通 commit/range：task 里的 `commit=`/`from=`/`to=`/`exclude=` 真抵 prepare，快照与行号校准随范围走，注入块补 `变更背景` 与 `excluded` 计数，空规则组改为明示回退 ✅ |
+| v0.4.2 | 计划预检：注入 `plan: required\|skip`，reviewer 派隐藏的 `ocr-plan`；`filter` 改名隐藏的 `ocr-filter` ✅ |
 | v0.5 | pi 宿主 |
 
 ## 与 Skill 方案的差异
@@ -79,7 +80,7 @@ docs/           OCR native 流水线说明与对照
 | 注入内容 | agent 跑命令拿输出，可能跳步或漏取 | 由 `lib/prepare.py` 现算，格式固定、可校验 |
 | 串仓防护 | 无 | 快照行（HEAD + 文件数），不符即停 |
 | 行号 | 模型自报，可能漂移 | `lib/verify.py` 用 `existing_code` 程序反查 |
-| 误报处理 | 无 | reviewer 自派 `filter`，≥3 条才付费 |
+| 误报处理 | 无 | reviewer 派隐藏的 `ocr-filter`，≥3 条才付费 |
 | 范围校验 | 无 | prepare 强制逐文件打卡 Coverage |
 | 安装 | `npx skills add`，零配置 | `install.sh` 幂等安装、改动前备份 |
 | 宿主覆盖 | 广（Claude Code / Codex / Cursor / Kimi…） | **窄**：CodeBuddy 已支持，pi 待做 |

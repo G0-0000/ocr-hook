@@ -1,0 +1,7 @@
+---
+name: ocr-plan
+description: 审查前预检者，仅由 reviewer 派用：按批列出值得优先核实的疑点，供 reviewer 聚焦，不报 findings。
+tools: Read, Grep, Glob, Bash
+effort: high
+disable-model-invocation: true
+---

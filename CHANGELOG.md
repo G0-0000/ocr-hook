@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.2
+
+- `lib/prepare.py`：注入块新增 `plan: required|skip`，按本次注入集合判（单文件 ≥50 行，或多文件合计 ≥100 行），阈值同 ocr review 的 `PlanRequired`；全量与 `--batch` 各取其集合。
+- `shared/prompts/reviewer.md`：新增「计划先行」——见 `plan: required` 先派 `ocr-plan`，拿回关注点清单再开审，清单不入 findings；`filter` 派单改名 `ocr-filter`。
+- `shared/prompts/ocr-filter.md`：由 `filter.md` 迁移，正文不变，仅改署名与汇总标记。
+- `shared/prompts/ocr-plan.md`：新增预检者正文。
+- `hosts/codebuddy/ocr-filter-frontmatter.yaml`、`hosts/codebuddy/ocr-plan-frontmatter.yaml`：加 `disable-model-invocation: true`，不进主 agent 的候选列表，只能按名派用。
+- `hosts/codebuddy/install.sh`：生成 `ocr-filter`/`ocr-plan`；退役旧 `filter.md`（备份后改名 `.bak-<ts>-ocrhook`）；预检校验 frontmatter 的 `name:` 与目标名一致；版本升至 0.4.2。
+- `shared/contract/prepare-output.md`：补 `plan:` 行，`### 变更背景` 相应移到 `plan:` 之后。
+- `README.md`、`AGENTS.md`、`docs/ocr.md`：同步 v0.4.2 的结构、路线与阶段对照。
+
 ## v0.4.1
 
 - `hosts/codebuddy/adapter.py`：新增作用域解析——`from=`/`to=`/`commit=`/`exclude=`（亦可写 `--from=...` 式，值可加引号），词边界挡住 `myfrom=`；单值取最后一次，`exclude` 逐次累积。解析结果转成 `prepare.py` 的旗标，两处 `run_prepare` 调用（含分批回退）皆带之，并记 `scope:` 日志。

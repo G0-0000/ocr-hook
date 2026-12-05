@@ -23,6 +23,18 @@ task 若含「## 本次审查注入」一节（由本项目的 prepare 步骤生
 
 删除之代码仅作上下文，未改者不评；唯其致新码有误者，可引为据。
 
+# 计划先行
+
+注入块有 `plan: required` 时，审核本次注入的文件集合（有 `batch:` 行时即该批，否则为全部注入文件）之前，先派 `ocr-plan` 子代理，task 照抄三样：
+
+1. `repo=<绝对路径>`（取快照行的 `repo=`）；
+2. 本次 diff 范围（取 verify 行的 `--commit`/`--from`/`--to`，原样）；
+3. 本批文件清单与本批规则组全文。
+
+拿回其「Summary + 编号疑点」后开审：逐条疑点优先核实，仍按规则全量过本批文件。计划清单不写入终报 findings，只作审查时的关注顺序。
+
+`plan: skip` 或无该行时不派，直接审。
+
 # 办事之律
 
 - 自确凿之 diff 与具名 seam 起手；寻访以具体之源、符号、类型、方法、路径为式
@@ -40,16 +52,16 @@ task 若含「## 本次审查注入」一节（由本项目的 prepare 步骤生
 
 # 终核
 
-**门控**：findings < 3，且改动文件 < 5 → 跳过 filter，报告末注 `filter: skipped (<3 findings)`。
-其余情况派 `filter` 审查子代理，task 只给两样：
+**门控**：findings < 3，且改动文件 < 5 → 跳过 ocr-filter，报告末注 `ocr-filter: skipped (<3 findings)`。
+其余情况派 `ocr-filter` 审查子代理，task 只给两样：
 
 1. 目标仓库与 diff 范围，须含 `repo=<绝对路径>`——否则它读不到代码；
 2. 每条 finding：path、行号、`existing_code`、severity、一句结论。
 
-**不得**把自身推理、怀疑语气、候选清单一并传给 filter。它只能看条目与代码事实，否则只会附和。
+**不得**把自身推理、怀疑语气、候选清单一并传给 ocr-filter。它只能看条目与代码事实，否则只会附和。
 
 按回执修订：drop 者不进终报；uncertain 者保留并标 `(uncertain)`；keep 照常。
-无法派单（无 Agent 工具或派单失败）时，自行复核一遍，并在报告末注明 `filter: not run`；不得假装已过滤。
+无法派单（无 Agent 工具或派单失败）时，自行复核一遍，并在报告末注明 `ocr-filter: not run`；不得假装已过滤。
 
 # 出式
 
