@@ -2,7 +2,7 @@
 
 本文件介绍 ocr-hook 所依赖的 [open-code-review](https://github.com/alibaba/open-code-review) CLI 的完整 native 流程，并逐阶段标明本项目「借用 / 替代 / 不做」。
 
-事实基准：ocr v1.14.9（linux/amd64，2026-12-04 构建），勘察日期 2026-12-06。npm 包内只有 63 MB 二进制与 245 行 README，不附源码与 docs 树；下文凡标 [推断] 者来自二进制内嵌字符串，非源码。
+事实基准：ocr v1.14.9（linux/amd64，2026-12-04 构建），勘察日期 2026-12-06。npm 包内只有 63 MB 二进制与 245 行 README，不附源码与 docs 树；下文凡标 [推断] 者来自二进制内嵌字符串，非源码。上游 Go 源码副本已置于 `/home/g0/src/open-code-review`，勘察与核对以此为准，详见 §7。
 
 ## 1. 是什么
 
@@ -135,3 +135,19 @@ CLI 默认：`--concurrency 8`、`--max-git-procs 16`、`--timeout 15` min（按
 - `install.sh` 的 `OCR_VALIDATED` 记录已验证版本；升级 ocr 后先跑 `python3 lib/prepare.py --repo <仓>` 核对 delegate JSON 形状未变。
 - 规则层只用内置层；全局/项目/自定义规则文件本项目未接。
 - npm 包不含源码与模板；需要 prompt 原文只能取上游仓库（Apache-2.0）。
+
+## 7. 源码副本
+
+借阅用的上游 Go 源码放在 `~/src`（该目录专收借鉴源码，不属于本项目）：
+
+- **路径**：`/home/g0/src/open-code-review`
+- **获取**：2026-12-06 以 `git clone --depth 1 https://github.com/alibaba/open-code-review` 拉取；Apache-2.0。
+- **规模**：610 个 `.go` 文件。关键目录：
+  - `internal/reviewtask` — 审查流水线（计划、轮次、过滤）
+  - `internal/behaviortask` — 分析模式（Behavior / Impact）
+  - `internal/scan` — 去重与项目摘要
+  - `internal/llmloop` — 工具循环与上下文压缩
+  - `internal/session` — 会话持久化（resume / compare / export）
+  - `internal/viewer`、`internal/telemetry`、`internal/mcp`、`internal/llm` — 依次对应 §3 的 17/20/19/18
+- **用途**：核对本文各阶段实现，取代二进制字符串推断；需要 prompt 原文时直接查 `internal/` 内嵌模板，`[推断]` 项可据此证伪或转正。
+- **约定**：源码不入本项目版本库；`install.sh` 仍只装 npm 包与二进制。
