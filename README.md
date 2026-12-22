@@ -96,4 +96,4 @@ docs/           OCR native 流水线说明与对照
 
 ## 许可
 
-本项目 MIT。规则文本来自 Apache-2.0 项目，若 vendored 会随附 NOTICE。
+本项目采用 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License，源码可用协议）。规则文本来自 Apache-2.0 项目，若 vendored 会随附 NOTICE。
